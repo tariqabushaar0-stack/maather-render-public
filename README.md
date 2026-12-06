@@ -1,0 +1,2 @@
+# Public render worker
+Generic GitHub Actions renderer for trusted HyperFrames projects. Inputs and outputs are authenticated ciphertext; no project source, private media or credentials are committed here. Dispatch is controlled by the repository owner. Standard hosted runners have usage/concurrency limits. The local controller removes each temporary release/tag and completed run after verifying and retaining its result. Public metadata and encrypted copies may persist outside repository control; deletion is not secure erasure. Never upload an untrusted executable project.

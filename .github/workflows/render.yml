@@ -1,0 +1,75 @@
+name: Encrypted video render
+run-name: Render ${{ inputs.job }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Opaque render identifier
+        required: true
+      fps:
+        description: Frame rate
+        required: true
+      version:
+        description: HyperFrames version
+        required: true
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate dispatch and install dependencies
+        env:
+          JOB: ${{ inputs.job }}
+          FPS: ${{ inputs.fps }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          [[ "$JOB" =~ ^[a-f0-9]{32}$ ]]
+          [[ "$FPS" =~ ^(24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60)$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3-cryptography
+          mkdir -m 700 "$RUNNER_TEMP/maather"
+      - name: Download encrypted input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB: ${{ inputs.job }}
+        run: gh release download "render-$JOB" --repo "$GITHUB_REPOSITORY" --pattern input.enc --dir "$RUNNER_TEMP/maather"
+      - name: Authenticate and unpack
+        env:
+          JOB: ${{ inputs.job }}
+          RENDER_KEY: ${{ secrets.RENDER_KEY }}
+        run: |
+          /usr/bin/python3 transport.py decrypt "$RUNNER_TEMP/maather/input.enc" "$RUNNER_TEMP/maather/input.zip" "$JOB" input
+          /usr/bin/python3 unpack.py "$RUNNER_TEMP/maather/input.zip" "$RUNNER_TEMP/maather/project"
+          rm -f "$RUNNER_TEMP/maather/input.zip" "$RUNNER_TEMP/maather/input.enc"
+      - name: Render trusted project
+        env:
+          FPS: ${{ inputs.fps }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd "$RUNNER_TEMP/maather/project"
+          npx --yes "hyperframes@$VERSION" render --fps "$FPS" --workers 2 -o "$RUNNER_TEMP/maather/final.mp4" >"$RUNNER_TEMP/maather/render.log" 2>&1 || { echo "Render failed; no private project logs published"; exit 1; }
+          test -s "$RUNNER_TEMP/maather/final.mp4"
+      - name: Encrypt output
+        env:
+          JOB: ${{ inputs.job }}
+          RENDER_KEY: ${{ secrets.RENDER_KEY }}
+        run: /usr/bin/python3 transport.py encrypt "$RUNNER_TEMP/maather/final.mp4" "$RUNNER_TEMP/maather/output.enc" "$JOB" output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-video
+          path: ${{ runner.temp }}/maather/output.enc
+          retention-days: 1
+          compression-level: 0
+      - name: Remove temporary workspace
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/maather"
