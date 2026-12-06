@@ -10,8 +10,16 @@ on:
         description: Frame rate
         required: true
       version:
-        description: HyperFrames version
+        description: Pinned render engine version
         required: true
+      engine:
+        description: Approved renderer
+        type: choice
+        required: false
+        default: hyperframes
+        options:
+          - hyperframes
+          - canvas-v1
 permissions:
   contents: read
 jobs:
@@ -30,13 +38,17 @@ jobs:
           JOB: ${{ inputs.job }}
           FPS: ${{ inputs.fps }}
           VERSION: ${{ inputs.version }}
+          ENGINE: ${{ inputs.engine }}
         run: |
           set -eu
+          [[ "$ENGINE" == hyperframes || "$ENGINE" == canvas-v1 ]]
+          if [[ "$ENGINE" == canvas-v1 ]]; then [[ "$VERSION" == 1.0.0 && "$FPS" == 30 ]]; fi
           [[ "$JOB" =~ ^[a-f0-9]{32}$ ]]
           [[ "$FPS" =~ ^(24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|57|58|59|60)$ ]]
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg python3-cryptography
+          if [[ "$ENGINE" == canvas-v1 ]]; then sudo apt-get install -y -qq python3-pil; fi
           mkdir -m 700 "$RUNNER_TEMP/maather"
       - name: Download encrypted input
         env:
@@ -47,17 +59,24 @@ jobs:
         env:
           JOB: ${{ inputs.job }}
           RENDER_KEY: ${{ secrets.RENDER_KEY }}
+          ENGINE: ${{ inputs.engine }}
         run: |
           /usr/bin/python3 transport.py decrypt "$RUNNER_TEMP/maather/input.enc" "$RUNNER_TEMP/maather/input.zip" "$JOB" input
-          /usr/bin/python3 unpack.py "$RUNNER_TEMP/maather/input.zip" "$RUNNER_TEMP/maather/project"
+          /usr/bin/python3 unpack.py "$RUNNER_TEMP/maather/input.zip" "$RUNNER_TEMP/maather/project" "$ENGINE"
           rm -f "$RUNNER_TEMP/maather/input.zip" "$RUNNER_TEMP/maather/input.enc"
       - name: Render trusted project
         env:
           FPS: ${{ inputs.fps }}
           VERSION: ${{ inputs.version }}
+          ENGINE: ${{ inputs.engine }}
         run: |
-          cd "$RUNNER_TEMP/maather/project"
-          npx --yes "hyperframes@$VERSION" render --fps "$FPS" --workers 2 -o "$RUNNER_TEMP/maather/final.mp4" >"$RUNNER_TEMP/maather/render.log" 2>&1 || { echo "Render failed; no private project logs published"; exit 1; }
+          set -eu
+          if [[ "$ENGINE" == canvas-v1 ]]; then
+            /usr/bin/python3 "$GITHUB_WORKSPACE/canvas_render.py" "$RUNNER_TEMP/maather/project" "$RUNNER_TEMP/maather/final.mp4" --fps "$FPS" >"$RUNNER_TEMP/maather/render.log" 2>&1 || { echo "Render failed; no private project logs published"; exit 1; }
+          else
+            cd "$RUNNER_TEMP/maather/project"
+            npx --yes "hyperframes@$VERSION" render --fps "$FPS" --workers 2 -o "$RUNNER_TEMP/maather/final.mp4" >"$RUNNER_TEMP/maather/render.log" 2>&1 || { echo "Render failed; no private project logs published"; exit 1; }
+          fi
           test -s "$RUNNER_TEMP/maather/final.mp4"
       - name: Encrypt output
         env:
