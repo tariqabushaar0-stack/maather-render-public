@@ -1,5 +1,6 @@
 """Trusted EP12 runner. Exact source hashes, data-only scene module, complete frame verification."""
-import argparse,ast,hashlib,json,math,os,pathlib,shutil,subprocess,sys,wave
+import argparse,ast,hashlib,json,math,os,pathlib,shutil,subprocess,sys,wave,tempfile
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image,features
 from ep12_header import text_plan
 FPS=30;RATE=44100
@@ -93,6 +94,57 @@ def verify_film(root,tl,fp,filename="film.mp4"):
     need(abs(float(d["format"]["duration"])-target)<=.08 and abs(float(v[0]["duration"])-float(a[0]["duration"]))<=.08,"Final audio/video length differs")
     need(int(v[0]["nb_frames"])==tl["beats"][-1]["f1"]+6,"Final video frame count differs")
     return {"duration_seconds":float(d["format"]["duration"]),"video_frames":int(v[0]["nb_frames"]),"sha256":sha(p)}
+def worker_count():
+    # Bound each worker by both CPU and available memory. The original 4x
+    # scale/zoom filter is memory intensive. Never oversubscribe small runners.
+    cpus=len(os.sched_getaffinity(0)) if hasattr(os,"sched_getaffinity") else (os.cpu_count() or 1)
+    try:
+        mem=int(next(x.split()[1] for x in pathlib.Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemAvailable:")))*1024
+    except (OSError,ValueError,StopIteration):
+        mem=0
+    return max(1,min(2,cpus//2,mem//(4*1024**3)))
+
+def render_beats(root,tl,r,ff,fp,env,workers):
+    # Every lane receives only validated package inputs and its own ov/seg/out.
+    # In particular build3.py overwrites ov/bottom.png on each invocation.
+    beats=tl["beats"];workers=min(workers,len(beats))
+    lanes=[[] for _ in range(workers)];loads=[0]*workers
+    for b in sorted(beats,key=lambda b: (-(b["f1"]-b["f0"]),b["i"])):
+        i=min(range(workers),key=lambda i:loads[i])
+        lanes[i].append(b);loads[i]+=b["f1"]-b["f0"]
+    cpus=sorted(os.sched_getaffinity(0)) if hasattr(os,"sched_getaffinity") else []
+    taskset=shutil.which("taskset")
+    with tempfile.TemporaryDirectory(prefix="ep12-beat-lanes-",dir=root.parent) as td:
+        workspace=pathlib.Path(td)
+        def lane(i):
+            dest=workspace/str(i);dest.mkdir()
+            for name in sorted(set(r["files"])|{"EP12-PACKAGE.json"}):
+                target=dest/name;target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(safe(root,name),target)
+            worker_env={**env,"HOME":str(dest)}
+            cmd=[sys.executable,str(pathlib.Path(__file__).resolve().parent/"ep12_build_entry.py")]
+            if taskset and cpus and workers>1:
+                assigned=cpus[i::workers]
+                cmd=[taskset,"-c",",".join(map(str,assigned)),*cmd]
+            completed=[]
+            for b in lanes[i]:
+                subprocess.run([*cmd,"--beat",str(b["i"])],cwd=dest,env=worker_env,check=True,timeout=1800)
+                segment=dest/"seg"/f"b{b['i']:02}.mp4"
+                verify_segment(segment,b["f1"]-b["f0"],fp)
+                completed.append((b,segment))
+            return completed
+        print(f"EP12 render lanes: {workers}",flush=True)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results=list(pool.map(lane,range(workers)))
+        # Workers cannot publish partial or unverified results to the parent.
+        for completed in results:
+            for b,segment in completed:
+                target=root/"seg"/segment.name
+                need(not target.exists(),"Duplicate beat output")
+                shutil.copyfile(segment,target)
+                need(sha(segment)==sha(target),"Segment copy changed")
+                verify_segment(target,b["f1"]-b["f0"],fp)
+
 def render(root,out,ff,fp,reference=False,verify_only=False):
     root=pathlib.Path(root).resolve();out=pathlib.Path(out).resolve()
     tl,r=validate(root,reference)
@@ -103,8 +155,7 @@ def render(root,out,ff,fp,reference=False,verify_only=False):
         subprocess.run([sys.executable,str(pathlib.Path(__file__).resolve().parent/"ep12_build_entry.py"),*map(str,args)],cwd=root,env=env,check=True,timeout=1800)
     call("--cover");verify_segment(root/"seg/b00.mp4",6,fp)
     call("--audio")
-    for b in tl["beats"]:
-        call("--beat",b["i"]);verify_segment(root/"seg"/f"b{b['i']:02}.mp4",b["f1"]-b["f0"],fp)
+    render_beats(root,tl,r,ff,fp,env,worker_count())
     # EP12's original -shortest mux dropped two real video frames in the
     # full reference test. Keep every verified frame, original AAC settings
     # and original audio; change only the final mux termination condition.
