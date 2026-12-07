@@ -1,8 +1,8 @@
 import pathlib,sys,zipfile
 
 def unpack(archive,target,engine="hyperframes"):
-    if engine not in ("hyperframes","canvas-v1"):raise ValueError("Unsupported render engine")
-    entry="film.html" if engine=="canvas-v1" else "index.html"
+    if engine not in ("hyperframes","canvas-v1","ep12-v1"):raise ValueError("Unsupported render engine")
+    entry={"canvas-v1":"film.html","ep12-v1":"EP12-PACKAGE.json","hyperframes":"index.html"}[engine]
     with zipfile.ZipFile(archive) as z:
         rows=z.infolist()
         if not 0<len(rows)<=10000 or sum(i.file_size for i in rows)>2*1024**3:raise ValueError("Archive too large or empty")

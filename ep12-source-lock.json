@@ -1,0 +1,17 @@
+{
+  "commit": "16118a523f8af3cc748528f1f7bc156a884147cb",
+  "files": {
+    "beats.py": "0d035fb5ba62daacc14a6b8ca5587877a76f2fe1670c5cf94263117faa9952fa",
+    "build.py": "73c6f74f42202ca6ffc7b3f1df3b622c3436e893e4c08a036f81110164f37e69",
+    "build2.py": "07fecc0211f4cdce9bcbb40073559eff74d7ce8b84a24d91b3eca4e72aa9ff27",
+    "build3.py": "5c0961f036023dd89cfb15d52162a83979f8074a9ee0df3b99305d8aedf06c77",
+    "config.py": "3937317e24db63ddc7ddabcfc58c336a0d1785302797fe6685244456beb311c6",
+    "fonts/Amiri-Bold.ttf": "cfccb794268e7d573d857e6d6a67f89cf8a053e8ffd85dfa0c8ec1bb36fc4827",
+    "fonts/Amiri-Regular.ttf": "ab391c4147d054c48976e98322ad0eefe1427aa0e0502a12a4c75d80a70cfcd7",
+    "fonts/NotoSansArabic-Bold.ttf": "ded6fc7359ca36d15d7aab9ef0c066e21ce48b26a069994d6602fa2cb9a1b952",
+    "fonts/NotoSansArabic-ExtraBold.ttf": "7e71ce40463d7972a41f00292163a6e73e89b1a6a02c4c718de9867431e2d600",
+    "fonts/NotoSansArabic-SemiBold.ttf": "e421a0ce8dcf4a4792f8c0295d76a6406f0474729579b15971bbfc518fa1735a",
+    "fonts/ReadexPro%5BHEXP%2Cwght%5D.ttf": "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e",
+    "premium.py": "ccd79523308ef259a399f65ed4f2fe9a92b0743bb9d48393d5071d430b567121"
+  }
+}
