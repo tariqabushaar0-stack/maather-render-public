@@ -1,5 +1,6 @@
 """Trusted cinematic EP12 header: shaped Arabic, adaptive glyph-safe layout."""
 from pathlib import Path
+import re
 from PIL import Image, ImageDraw, ImageFont
 
 MARGIN=100
@@ -29,12 +30,42 @@ def wrap(d,text,f,maxw):
     if cur:lines.append(cur)
     return lines
 
+# Presentation labels only. The complete citation in the episode stays intact.
+_SOURCE_LABELS = {
+    "صحيح البخاري": "صحيح البخاري",
+    "البخاري، الصحيح": "صحيح البخاري",
+    "صحيح مسلم": "صحيح مسلم",
+    "مسلم، الصحيح": "صحيح مسلم",
+    "ابن هشام، السيرة النبوية": "سيرة ابن هشام",
+    "السيرة النبوية لابن هشام": "سيرة ابن هشام",
+    "سيرة ابن هشام": "سيرة ابن هشام",
+    "ابن إسحاق، السيرة": "سيرة ابن إسحاق",
+    "ابن كثير، البداية والنهاية": "البداية والنهاية",
+    "ابن عبد البر، الاستيعاب في معرفة الأصحاب": "الاستيعاب",
+    "البيهقي، دلائل النبوة": "دلائل النبوة",
+    "البلاذري، أنساب الأشراف": "أنساب الأشراف",
+    "الترمذي، الجامع": "جامع الترمذي",
+    "النووي، المنهاج شرح صحيح مسلم بن الحجاج": "شرح النووي لصحيح مسلم",
+    "الزهري، خبر حصار بني هاشم وقطع الأسواق عنهم": "خبر الزهري",
+}
+
+def short_source(source):
+    clean=" ".join(source.split()).strip()
+    # Match only complete leading bibliographic fields, not mentions in notes.
+    normalized=re.sub(r"\s*[,،]\s*", "، ", clean)
+    for prefix,label in sorted(_SOURCE_LABELS.items(),key=lambda v:-len(v[0])):
+        if normalized==prefix or normalized.startswith(prefix+"،"):
+            return label
+    # Unlisted sources keep their own first bibliographic field, not an invented title.
+    return re.split(r"[،,؛;]",clean,maxsplit=1)[0].strip().rstrip(".") or clean
+
 def text_plan(root,sc):
     root=Path(root);d=ImageDraw.Draw(Image.new("L",(1,1)))
     fields=("date","title","source")
     for k in fields:
         if not isinstance(sc[k],str) or not sc[k].strip():
             raise ValueError("Empty EP12 header "+k)
+    sc={**sc,"source":short_source(sc["source"])}
     for ts in (138,130,122,114,106,98,90,82,74,66,60):
         for ss in (56,52,48,44,40,38,36):
             for ds in (60,56,52,48,44,40,38):
@@ -42,7 +73,7 @@ def text_plan(root,sc):
                        "title":font(root,"Amiri-Bold.ttf",ts),
                        "source":font(root,"Amiri-Regular.ttf",ss)}
                 groups={k:wrap(d,sc[k],fonts[k],880) for k in fields}
-                if not all(groups.values()) or any(len(groups[k])>n for k,n in zip(fields,(2,2,3))):continue
+                if not all(groups.values()) or any(len(groups[k])>n for k,n in zip(fields,(2,2,1))):continue
                 y=105;lines=[];divider=None
                 for k in fields:
                     f=fonts[k]
