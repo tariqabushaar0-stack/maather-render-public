@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 MARGIN=100
 RTL=dict(direction="rtl",language="ar")
-GOLD=(245,207,126,255)
+GOLD=(255,198,53,255)
 WHITE=(255,255,255,255)
 CREAM=(250,244,232,255)
 
@@ -12,7 +12,7 @@ def font(root,name,size):
     return ImageFont.truetype(str(root/"fonts"/name),size,layout_engine=ImageFont.Layout.RAQM)
 
 def extent(d,text,f):
-    return d.textbbox((0,0),text,font=f,stroke_width=1,**RTL)
+    return d.textbbox((0,0),text,font=f,stroke_width=2,**RTL)
 
 def width(d,text,f):
     a,_,b,_=extent(d,text,f)
@@ -35,24 +35,24 @@ def text_plan(root,sc):
     for k in fields:
         if not isinstance(sc[k],str) or not sc[k].strip():
             raise ValueError("Empty EP12 header "+k)
-    for ts in (106,100,92,84,76,68,60):
-        for ss in (40,38,36):
-            for ds in (42,40,38):
+    for ts in (138,130,122,114,106,98,90,82,74,66,60):
+        for ss in (56,52,48,44,40,38,36):
+            for ds in (60,56,52,48,44,40,38):
                 fonts={"date":font(root,"Amiri-Bold.ttf",ds),
                        "title":font(root,"Amiri-Bold.ttf",ts),
                        "source":font(root,"Amiri-Regular.ttf",ss)}
                 groups={k:wrap(d,sc[k],fonts[k],880) for k in fields}
                 if not all(groups.values()) or any(len(groups[k])>n for k,n in zip(fields,(2,2,3))):continue
-                y=145;lines=[];divider=None
+                y=105;lines=[];divider=None
                 for k in fields:
                     f=fonts[k]
-                    if k=="title":y+=20
+                    if k=="title":y+=9
                     if k=="source":
                         divider=y+15;y=divider+24
                     for t in groups[k]:
                         a,b,c,e=extent(d,t,f);x=540-(a+c)/2;top=y-b
                         lines.append((k,t,f,x,top,(x+a,y,x+c,top+e)))
-                        y=top+e+10
+                        y=top+e+7
                 if y<=620 and all(MARGIN<=r[5][0]<r[5][2]<=980 for r in lines):
                     return {"original":False,"lines":lines,"divider":divider}
     raise ValueError("EP12 header cannot fit without reducing below approved font floor")
@@ -64,16 +64,16 @@ def render_header(root,sc,original,premium):
     for y in range(end):
         # Fade from a deep navy at the upper edge to fully transparent.
         u=1-y/end
-        grad.putpixel((0,y),(5,8,14,round(230*u**1.25)))
+        grad.putpixel((0,y),(5,8,14,round(232*min(1,u/.50)**0.85)))
     base=grad.resize((1080,1920))
     t=Image.new("RGBA",base.size);g=ImageDraw.Draw(t)
     colors={"date":GOLD,"title":WHITE,"source":CREAM}
     for k,s,f,x,y,_ in p["lines"]:
-        g.text((x,y),s,font=f,fill=colors[k],stroke_width=1,stroke_fill=(0,0,0,175),**RTL)
+        g.text((x,y),s,font=f,fill=colors[k],stroke_width=2 if k=="title" else 1,stroke_fill=colors[k],**RTL)
     cy=p["divider"]
     # Symmetric slim gold rule with tapered ends and a geometric central knot.
     for sign in (-1,1):
-        g.polygon([(540+sign*20,cy-2),(540+sign*245,cy),(540+sign*20,cy+2)],fill=GOLD)
+        g.polygon([(540+sign*20,cy-3),(540+sign*250,cy),(540+sign*20,cy+3)],fill=GOLD)
     for dx in (-7,7):
         g.line([(540+dx,cy-10),(550+dx,cy),(540+dx,cy+10),(530+dx,cy),(540+dx,cy-10)],fill=GOLD,width=2)
     g.line([(540,cy-15),(555,cy),(540,cy+15),(525,cy),(540,cy-15)],fill=GOLD,width=2)
